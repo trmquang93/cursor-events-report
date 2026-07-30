@@ -4,43 +4,308 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Cursor usage report</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
-  <main class="home">
-    <div class="home-card">
-      <h1>Cursor usage report</h1>
-      <p class="lead">
-        Upload a Cursor usage-events CSV to generate charts for tokens, models,
-        and activity.
-      </p>
+<body class="home-page">
+  <div class="home-atmosphere" aria-hidden="true"></div>
 
-      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload CSV">
-        <strong>Drop CSV here</strong>
-        <span>or click to choose a file</span>
-        <input type="file" id="fileInput" accept=".csv,text/csv" hidden />
+  <header class="home-nav">
+    <a class="home-brand" href="index.html">Cursor usage report</a>
+  </header>
+
+  <main>
+    <section class="home-hero">
+      <div class="home-hero-copy">
+        <p class="home-eyebrow">Local · private · instant</p>
+        <h1 class="home-title">Cursor<br />usage report</h1>
+        <p class="home-lead">
+          Drop a usage-events CSV and get charts for tokens, models, and activity — all in your browser.
+        </p>
+
+        <p class="home-download-hint">
+          Download your CSV from
+          <a href="https://cursor.com/dashboard/usage" target="_blank" rel="noopener noreferrer">cursor.com/dashboard/usage</a>,
+          then drop it below.
+        </p>
+
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload CSV">
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+              <path d="M14 5v12M14 5l-4.5 4.5M14 5l4.5 4.5M6 17.5V21a2 2 0 002 2h12a2 2 0 002-2v-3.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <strong>Drop CSV here</strong>
+          <span>or click to choose a file</span>
+          <input type="file" id="fileInput" accept=".csv,text/csv" hidden />
+        </div>
+
+        <div class="file-row" id="fileRow">
+          <span class="name" id="fileName"></span>
+          <span class="meta" id="fileMeta"></span>
+        </div>
+
+        <div class="error" id="error"></div>
+
+        <div class="actions">
+          <button class="btn-primary" id="generateBtn" disabled>Generate report</button>
+        </div>
+
+        <p class="hint">
+          Expected columns:
+          <code>Date</code>, <code>Model</code>,
+          <code>Input (w/o Cache Write)</code>, <code>Cache Read</code>,
+          <code>Output Tokens</code>, <code>Total Tokens</code>.
+          Nothing leaves your machine.
+        </p>
       </div>
 
-      <div class="file-row" id="fileRow">
-        <span class="name" id="fileName"></span>
-        <span class="meta" id="fileMeta"></span>
+      <div class="home-hero-visual" aria-hidden="true">
+        <div class="hero-preview">
+          <div class="hero-preview-glow"></div>
+          <div class="hero-stat-row">
+            <div class="hero-stat">
+              <span class="hero-stat-value">2.4B</span>
+              <span class="hero-stat-label">Total tokens</span>
+            </div>
+            <div class="hero-stat">
+              <span class="hero-stat-value accent">148M</span>
+              <span class="hero-stat-label">Output</span>
+            </div>
+            <div class="hero-stat">
+              <span class="hero-stat-value warn">41%</span>
+              <span class="hero-stat-label">Cache hit</span>
+            </div>
+          </div>
+          <svg class="hero-spark" viewBox="0 0 440 160" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#5eead4" stop-opacity="0.35"/>
+                <stop offset="100%" stop-color="#5eead4" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="sparkLine" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#2dd4bf"/>
+                <stop offset="100%" stop-color="#38bdf8"/>
+              </linearGradient>
+            </defs>
+            <path class="spark-area" d="M0,120 C40,110 60,80 90,85 C120,90 140,50 170,55 C200,60 220,30 250,40 C280,50 300,70 330,45 C360,20 390,35 440,25 L440,160 L0,160 Z" fill="url(#sparkFill)"/>
+            <path class="spark-line" d="M0,120 C40,110 60,80 90,85 C120,90 140,50 170,55 C200,60 220,30 250,40 C280,50 300,70 330,45 C360,20 390,35 440,25" fill="none" stroke="url(#sparkLine)" stroke-width="2.5" stroke-linecap="round"/>
+            <path class="spark-line-out" d="M0,140 C50,135 80,125 110,128 C150,132 180,100 210,105 C250,112 280,90 310,95 C350,100 390,80 440,70" fill="none" stroke="#fbbf24" stroke-width="1.75" stroke-linecap="round" opacity="0.85"/>
+          </svg>
+          <div class="hero-preview-caption">Daily input &amp; output · sample view</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="home-showcases" id="showcases">
+      <div class="showcase-intro">
+        <h2>What you get</h2>
+        <p>A full usage dashboard from one CSV export — no account, no upload to a server.</p>
       </div>
 
-      <div class="error" id="error"></div>
+      <div class="showcase-list">
+        <article class="showcase">
+          <div class="showcase-visual">
+            <div class="mock-stats">
+              <div class="mock-stat">
+                <span class="v">2.41B</span>
+                <span class="l">Incl. cache</span>
+              </div>
+              <div class="mock-stat">
+                <span class="v teal">1.42B</span>
+                <span class="l">Excl. cache</span>
+              </div>
+              <div class="mock-stat">
+                <span class="v sky">1.27B</span>
+                <span class="l">Input</span>
+              </div>
+              <div class="mock-stat">
+                <span class="v amber">148M</span>
+                <span class="l">Output</span>
+              </div>
+            </div>
+          </div>
+          <div class="showcase-copy">
+            <h3>Headline stats</h3>
+            <p>Total tokens with and without cache, plus input and output at a glance.</p>
+          </div>
+        </article>
 
-      <div class="actions">
-        <button class="btn-primary" id="generateBtn" disabled>Generate report</button>
+        <article class="showcase showcase-reverse">
+          <div class="showcase-visual">
+            <div class="mock-chart">
+              <div class="mock-chart-bars" aria-hidden="true">
+                <span style="--h:42%"></span>
+                <span style="--h:58%"></span>
+                <span style="--h:35%"></span>
+                <span style="--h:72%"></span>
+                <span style="--h:48%"></span>
+                <span style="--h:88%"></span>
+                <span style="--h:64%"></span>
+                <span style="--h:55%"></span>
+                <span style="--h:91%"></span>
+                <span style="--h:70%"></span>
+                <span style="--h:45%"></span>
+                <span style="--h:78%"></span>
+              </div>
+              <div class="mock-chart-legend">
+                <span><i class="dot teal"></i> Events / day</span>
+              </div>
+            </div>
+          </div>
+          <div class="showcase-copy">
+            <h3>Daily trends</h3>
+            <p>Input vs output over time, plus request volume so busy days stand out.</p>
+          </div>
+        </article>
+
+        <article class="showcase">
+          <div class="showcase-visual">
+            <div class="mock-heatmap" aria-hidden="true">
+              <div class="mock-hm-row"><i style="--o:.15"></i><i style="--o:.2"></i><i style="--o:.35"></i><i style="--o:.55"></i><i style="--o:.7"></i><i style="--o:.9"></i><i style="--o:.75"></i><i style="--o:.5"></i><i style="--o:.3"></i><i style="--o:.2"></i><i style="--o:.15"></i><i style="--o:.1"></i></div>
+              <div class="mock-hm-row"><i style="--o:.1"></i><i style="--o:.15"></i><i style="--o:.25"></i><i style="--o:.4"></i><i style="--o:.6"></i><i style="--o:.85"></i><i style="--o:.95"></i><i style="--o:.65"></i><i style="--o:.4"></i><i style="--o:.25"></i><i style="--o:.15"></i><i style="--o:.1"></i></div>
+              <div class="mock-hm-row"><i style="--o:.08"></i><i style="--o:.12"></i><i style="--o:.2"></i><i style="--o:.3"></i><i style="--o:.45"></i><i style="--o:.7"></i><i style="--o:.8"></i><i style="--o:.55"></i><i style="--o:.35"></i><i style="--o:.2"></i><i style="--o:.12"></i><i style="--o:.08"></i></div>
+              <div class="mock-hm-labels"><span>00</span><span>06</span><span>12</span><span>18</span></div>
+            </div>
+          </div>
+          <div class="showcase-copy">
+            <h3>Hour-of-day heat</h3>
+            <p>See when you actually burn tokens — peak hours mapped in UTC.</p>
+          </div>
+        </article>
+
+        <article class="showcase showcase-reverse">
+          <div class="showcase-visual">
+            <div class="mock-models" aria-hidden="true">
+              <div class="mock-model-row">
+                <span class="n">composer-2</span>
+                <div class="bar"><b style="width:92%"></b></div>
+                <span class="p">38%</span>
+              </div>
+              <div class="mock-model-row">
+                <span class="n">claude-opus</span>
+                <div class="bar"><b style="width:68%"></b></div>
+                <span class="p">24%</span>
+              </div>
+              <div class="mock-model-row">
+                <span class="n">gpt-5.4</span>
+                <div class="bar"><b style="width:45%"></b></div>
+                <span class="p">18%</span>
+              </div>
+              <div class="mock-model-row">
+                <span class="n">gemini</span>
+                <div class="bar"><b style="width:28%"></b></div>
+                <span class="p">12%</span>
+              </div>
+            </div>
+          </div>
+          <div class="showcase-copy">
+            <h3>Model mix</h3>
+            <p>Events, token share, and which models dominate your usage.</p>
+          </div>
+        </article>
+
+        <article class="showcase">
+          <div class="showcase-visual">
+            <div class="mock-billing" aria-hidden="true">
+              <svg class="mock-donut" viewBox="0 0 120 120" width="120" height="120">
+                <circle cx="60" cy="60" r="42" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="16"/>
+                <circle cx="60" cy="60" r="42" fill="none" stroke="#2dd4bf" stroke-width="16"
+                  stroke-dasharray="158 264" stroke-dashoffset="0" transform="rotate(-90 60 60)"/>
+                <circle cx="60" cy="60" r="42" fill="none" stroke="#38bdf8" stroke-width="16"
+                  stroke-dasharray="66 264" stroke-dashoffset="-158" transform="rotate(-90 60 60)"/>
+                <circle cx="60" cy="60" r="42" fill="none" stroke="#fbbf24" stroke-width="16"
+                  stroke-dasharray="40 264" stroke-dashoffset="-224" transform="rotate(-90 60 60)"/>
+              </svg>
+              <ul class="mock-billing-legend">
+                <li><i style="background:#2dd4bf"></i> Included <span>60%</span></li>
+                <li><i style="background:#38bdf8"></i> On-demand <span>25%</span></li>
+                <li><i style="background:#fbbf24"></i> Errored <span>15%</span></li>
+              </ul>
+            </div>
+          </div>
+          <div class="showcase-copy">
+            <h3>Billing kind</h3>
+            <p>See how requests split across included, on-demand, and other charge types.</p>
+          </div>
+        </article>
+
+        <article class="showcase showcase-reverse">
+          <div class="showcase-visual">
+            <div class="mock-composition" aria-hidden="true">
+              <div class="mock-comp-labels">
+                <span>Input 52%</span>
+                <span>Cache 35%</span>
+                <span>Output 13%</span>
+              </div>
+              <div class="mock-comp-bar">
+                <span class="seg input" style="width:52%"></span>
+                <span class="seg cache" style="width:35%"></span>
+                <span class="seg output" style="width:13%"></span>
+              </div>
+              <div class="mock-comp-grid">
+                <div><span class="k">Input (no cache write)</span><span class="v">1.27B</span></div>
+                <div><span class="k">Cache read</span><span class="v">845M</span></div>
+                <div><span class="k">Output</span><span class="v">148M</span></div>
+                <div><span class="k">Cache write</span><span class="v">92M</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="showcase-copy">
+            <h3>Token composition</h3>
+            <p>Break down input, cache read/write, and output so cache efficiency is obvious.</p>
+          </div>
+        </article>
+
+        <article class="showcase">
+          <div class="showcase-visual">
+            <div class="mock-table" aria-hidden="true">
+              <div class="mock-table-head">
+                <span>When</span><span>Model</span><span class="r">Total</span><span class="r">Out</span>
+              </div>
+              <div class="mock-table-row">
+                <span>Jul 28 14:02</span><span>claude-opus</span><span class="r">48.2M</span><span class="r">1.1M</span>
+              </div>
+              <div class="mock-table-row">
+                <span>Jul 27 09:41</span><span>composer-2</span><span class="r">31.6M</span><span class="r">820K</span>
+              </div>
+              <div class="mock-table-row">
+                <span>Jul 26 22:18</span><span>gpt-5.4</span><span class="r">24.9M</span><span class="r">640K</span>
+              </div>
+              <div class="mock-table-row">
+                <span>Jul 25 11:05</span><span>claude-opus</span><span class="r">19.4M</span><span class="r">510K</span>
+              </div>
+            </div>
+          </div>
+          <div class="showcase-copy">
+            <h3>Largest events</h3>
+            <p>Spot the heaviest single requests — when they ran, which model, and how big they were.</p>
+          </div>
+        </article>
+
+        <article class="showcase showcase-reverse">
+          <div class="showcase-visual">
+            <div class="mock-takeaways" aria-hidden="true">
+              <p class="mock-takeaway-title">Takeaways</p>
+              <p><strong>Peak day:</strong> Jul 28 with 412 events and 186M tokens.</p>
+              <p><strong>Top model:</strong> composer-2 at 38% of events.</p>
+              <p><strong>Cache:</strong> 41% of total tokens came from cache reads.</p>
+            </div>
+          </div>
+          <div class="showcase-copy">
+            <h3>Auto takeaways</h3>
+            <p>A short summary of peak days, dominant models, and cache behavior — no digging required.</p>
+          </div>
+        </article>
       </div>
-
-      <p class="hint">
-        Expected export columns include
-        <code>Date</code>, <code>Model</code>,
-        <code>Input (w/o Cache Write)</code>, <code>Cache Read</code>,
-        <code>Output Tokens</code>, <code>Total Tokens</code>.
-        Processing stays in your browser — nothing is uploaded to a server.
-      </p>
-    </div>
+    </section>
   </main>
+
+  <footer class="home-footer">
+    <p>Processing stays in your browser. MIT licensed.</p>
+  </footer>
 
   <script src="analyze.js"></script>
   <script>
