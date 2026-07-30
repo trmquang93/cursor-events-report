@@ -250,6 +250,41 @@
 
       const bars = document.createElement("div");
       bars.className = "heatmap-bars";
+
+      document.querySelectorAll(".heatmap-tooltip").forEach((el) => el.remove());
+      const tip = document.createElement("div");
+      tip.className = "heatmap-tooltip";
+      tip.setAttribute("role", "tooltip");
+      tip.hidden = true;
+      document.body.appendChild(tip);
+
+      const hideTip = () => {
+        tip.hidden = true;
+      };
+
+      const placeTip = (clientX, clientY) => {
+        const tipW = tip.offsetWidth;
+        const tipH = tip.offsetHeight;
+        const gap = 12;
+        let left = clientX + gap;
+        let top = clientY + gap;
+        if (left + tipW > window.innerWidth - 8) left = clientX - tipW - gap;
+        if (top + tipH > window.innerHeight - 8) top = clientY - tipH - gap;
+        left = Math.max(8, left);
+        top = Math.max(8, top);
+        tip.style.left = `${left}px`;
+        tip.style.top = `${top}px`;
+      };
+
+      const showTip = (row, clientX, clientY) => {
+        tip.innerHTML =
+          `<div class="heatmap-tooltip-title">${row.h}:00 UTC</div>` +
+          `<div>${row.totalM.toFixed(1)}M tokens</div>` +
+          `<div class="heatmap-tooltip-meta">${row.count} events</div>`;
+        tip.hidden = false;
+        placeTip(clientX, clientY);
+      };
+
       hours.forEach((row) => {
         const tColor = row.totalM / colorMax;
         const heightPct = axisMax > 0 ? (row.totalM / axisMax) * 100 : 0;
@@ -262,8 +297,12 @@
           bar.style.height = `${heightPct}%`;
           bar.style.background = heatColor(tColor);
         }
-        bar.title = `${row.h}:00 UTC · ${row.totalM.toFixed(1)}M tokens · ${row.count} events`;
         col.appendChild(bar);
+        col.addEventListener("mouseenter", (e) => showTip(row, e.clientX, e.clientY));
+        col.addEventListener("mousemove", (e) => {
+          if (!tip.hidden) placeTip(e.clientX, e.clientY);
+        });
+        col.addEventListener("mouseleave", hideTip);
         bars.appendChild(col);
       });
       plot.appendChild(bars);
@@ -338,6 +377,7 @@
               fill: true,
               tension: 0.25,
               pointRadius: 0,
+              pointHoverRadius: 4,
             },
             {
               label: "Output (M)",
@@ -347,13 +387,26 @@
               fill: true,
               tension: 0.25,
               pointRadius: 0,
+              pointHoverRadius: 4,
             },
           ],
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { position: "bottom" } },
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { position: "bottom" },
+            tooltip: {
+              animation: false,
+              callbacks: {
+                label(ctx) {
+                  const v = ctx.parsed.y;
+                  return `${ctx.dataset.label}: ${v.toFixed(2)}M`;
+                },
+              },
+            },
+          },
           scales: {
             y: { beginAtZero: true, title: { display: true, text: "Tokens (M)" } },
           },
@@ -419,10 +472,14 @@
         },
       });
 
+      const kindTotal = report.kindSlices.reduce((s, k) => s + k.value, 0) || 1;
       new Chart(document.getElementById("billing"), {
         type: "doughnut",
         data: {
-          labels: report.kindSlices.map((k) => k.label),
+          labels: report.kindSlices.map((k) => {
+            const pct = ((k.value / kindTotal) * 100).toFixed(1);
+            return `${k.label} · ${k.value.toLocaleString()} (${pct}%)`;
+          }),
           datasets: [{
             data: report.kindSlices.map((k) => k.value),
             backgroundColor: COLORS.pie,
@@ -459,10 +516,22 @@
       });
 
       document.getElementById("compGrid").innerHTML = `
-        <div><div class="k">Cache read</div><div class="v">${c.cacheReadLabel} (${c.cachePct}%)</div></div>
-        <div><div class="k">Input (blue)</div><div class="v">${c.inputLabel} (${c.inputPct}%)</div></div>
-        <div><div class="k">Output (amber)</div><div class="v">${c.outputLabel} (${c.outputPct}%)</div></div>
-        <div><div class="k">Cache write</div><div class="v">${c.cacheWriteLabel} (${c.cacheWritePct}%)</div></div>
+        <div class="comp-item cache-read">
+          <div class="k">Cache read</div>
+          <div class="v">${c.cacheReadLabel} (${c.cachePct}%)</div>
+        </div>
+        <div class="comp-item input">
+          <div class="k">Input</div>
+          <div class="v">${c.inputLabel} (${c.inputPct}%)</div>
+        </div>
+        <div class="comp-item output">
+          <div class="k">Output</div>
+          <div class="v">${c.outputLabel} (${c.outputPct}%)</div>
+        </div>
+        <div class="comp-item cache-write">
+          <div class="k">Cache write</div>
+          <div class="v">${c.cacheWriteLabel} (${c.cacheWritePct}%)</div>
+        </div>
       `;
 
       const modelBody = document.querySelector("#modelTable tbody");

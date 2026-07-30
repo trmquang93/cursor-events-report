@@ -926,6 +926,29 @@ button,
   height: 160px;
 }
 
+.heatmap-tooltip {
+  position: fixed;
+  z-index: 1000;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.85);
+  color: rgba(228, 228, 228, 0.95);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.heatmap-tooltip-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.heatmap-tooltip-meta {
+  color: rgba(228, 228, 228, 0.55);
+}
+
 .heatmap-gridlines {
   position: absolute;
   inset: 0;
@@ -958,18 +981,18 @@ button,
   align-items: stretch;
   justify-content: flex-end;
   height: 100%;
+  cursor: default;
 }
 
 .heatmap-bar {
   width: 100%;
   min-height: 0;
   border-radius: 3px 3px 0 0;
-  cursor: default;
   transition: filter 0.12s, transform 0.12s;
   transform-origin: bottom center;
 }
 
-.heatmap-bar:hover {
+.heatmap-col:hover .heatmap-bar {
   filter: brightness(1.15);
   transform: scaleY(1.03);
 }
@@ -1038,8 +1061,13 @@ button,
   margin-top: 16px;
 }
 
-.comp-grid .k { font-size: 12px; color: var(--muted); }
+.comp-grid .k { font-size: 12px; opacity: 0.75; }
 .comp-grid .v { font-weight: 600; margin-top: 2px; }
+
+.comp-item.cache-read { color: #737373; }
+.comp-item.input { color: var(--info); }
+.comp-item.output { color: var(--warning); }
+.comp-item.cache-write { color: var(--success); }
 
 table {
   width: 100%;
