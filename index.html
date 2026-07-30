@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cursor usage report</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="home">
+    <div class="home-card">
+      <h1>Cursor usage report</h1>
+      <p class="lead">
+        Upload a Cursor usage-events CSV to generate charts for tokens, models,
+        and activity.
+      </p>
+
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload CSV">
+        <strong>Drop CSV here</strong>
+        <span>or click to choose a file</span>
+        <input type="file" id="fileInput" accept=".csv,text/csv" hidden />
+      </div>
+
+      <div class="file-row" id="fileRow">
+        <span class="name" id="fileName"></span>
+        <span class="meta" id="fileMeta"></span>
+      </div>
+
+      <div class="error" id="error"></div>
+
+      <div class="actions">
+        <button class="btn-primary" id="generateBtn" disabled>Generate report</button>
+      </div>
+
+      <p class="hint">
+        Expected export columns include
+        <code>Date</code>, <code>Model</code>,
+        <code>Input (w/o Cache Write)</code>, <code>Cache Read</code>,
+        <code>Output Tokens</code>, <code>Total Tokens</code>.
+        Processing stays in your browser — nothing is uploaded to a server.
+      </p>
+    </div>
+  </main>
+
+  <script src="analyze.js"></script>
+  <script>
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const fileRow = document.getElementById("fileRow");
+    const fileName = document.getElementById("fileName");
+    const fileMeta = document.getElementById("fileMeta");
+    const generateBtn = document.getElementById("generateBtn");
+    const errorEl = document.getElementById("error");
+
+    let selectedFile = null;
+
+    function showError(msg) {
+      errorEl.textContent = msg;
+      errorEl.classList.toggle("visible", Boolean(msg));
+    }
+
+    function setFile(file) {
+      selectedFile = file || null;
+      showError("");
+      if (!file) {
+        fileRow.classList.remove("visible");
+        generateBtn.disabled = true;
+        return;
+      }
+      if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") {
+        showError("Please choose a .csv file.");
+        selectedFile = null;
+        fileRow.classList.remove("visible");
+        generateBtn.disabled = true;
+        return;
+      }
+      fileName.textContent = file.name;
+      fileMeta.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+      fileRow.classList.add("visible");
+      generateBtn.disabled = false;
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+    fileInput.addEventListener("change", () => setFile(fileInput.files[0]));
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+      });
+    });
+    dropzone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer.files[0];
+      setFile(file);
+    });
+
+    generateBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      generateBtn.disabled = true;
+      generateBtn.textContent = "Generating…";
+      showError("");
+      try {
+        const text = await selectedFile.text();
+        const report = window.UsageReport.analyzeUsageCSV(text, selectedFile.name);
+        sessionStorage.setItem("usageReport", JSON.stringify(report));
+        window.location.href = "report.html";
+      } catch (err) {
+        showError(err.message || "Failed to parse CSV.");
+        generateBtn.disabled = false;
+        generateBtn.textContent = "Generate report";
+      }
+    });
+  </script>
+</body>
+</html>

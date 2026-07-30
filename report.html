@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Usage report</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="page" id="report" hidden>
+    <div class="topbar">
+      <div class="left">
+        <h1>Cursor usage report</h1>
+        <div class="sub" id="subtitle"></div>
+      </div>
+      <a class="btn btn-ghost" href="index.html">Upload another CSV</a>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="title">Daily input &amp; output tokens</span>
+        <span class="trailing">Millions of tokens per day · input vs output</span>
+      </div>
+      <div class="card-body">
+        <div class="chart-wrap"><canvas id="dailyIO"></canvas></div>
+        <div class="note" id="dailyNote"></div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-header">
+          <span class="title">Daily event volume</span>
+          <span class="trailing">Request count by day</span>
+        </div>
+        <div class="card-body">
+          <div class="chart-wrap short"><canvas id="dailyEvents"></canvas></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-header">
+          <span class="title">Hour-of-day activity (UTC)</span>
+          <span class="trailing">Total tokens (M) by hour</span>
+        </div>
+        <div class="card-body">
+          <div class="heatmap-wrap" id="hourlyHeatmap"></div>
+          <div class="note" id="hourlyNote"></div>
+        </div>
+      </section>
+    </div>
+
+    <hr class="divider" />
+    <h2>Model mix</h2>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-header">
+          <span class="title">Events by model</span>
+          <span class="trailing">Top models by request count</span>
+        </div>
+        <div class="card-body">
+          <div class="chart-wrap tall"><canvas id="modelEvents"></canvas></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-header">
+          <span class="title">Tokens by model</span>
+          <span class="trailing">Total tokens (M)</span>
+        </div>
+        <div class="card-body">
+          <div class="chart-wrap tall"><canvas id="modelTokens"></canvas></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-header">
+          <span class="title">Billing kind</span>
+          <span class="trailing">Events by charge type</span>
+        </div>
+        <div class="card-body">
+          <div class="chart-wrap tall"><canvas id="billing"></canvas></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-header">
+          <span class="title">Token composition</span>
+          <span class="trailing" id="compositionTrailing">Token breakdown</span>
+        </div>
+        <div class="card-body">
+          <div class="usage-bar-labels">
+            <span id="compLeft"></span>
+            <span id="compRight"></span>
+          </div>
+          <div class="usage-bar" id="compositionBar"></div>
+          <div class="comp-grid" id="compGrid"></div>
+        </div>
+      </section>
+    </div>
+
+    <hr class="divider" />
+    <h2>Model detail</h2>
+    <table id="modelTable">
+      <thead>
+        <tr>
+          <th>Model</th>
+          <th class="r">Events</th>
+          <th class="r">Share</th>
+          <th class="r">Total tokens</th>
+          <th class="r">Output</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <h2>Largest single events</h2>
+    <div class="sub" style="margin-top: -12px;">Top requests by total tokens</div>
+    <table id="topTable">
+      <thead>
+        <tr>
+          <th>When (UTC)</th>
+          <th>Model</th>
+          <th class="r">Total</th>
+          <th class="r">Output</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <section class="card">
+      <div class="takeaways" id="takeaways"></div>
+    </section>
+  </div>
+
+  <script src="analyze.js"></script>
+  <script>
+    const COLORS = {
+      info: "#60a5fa",
+      warning: "#fbbf24",
+      success: "#4ade80",
+      muted: "rgba(228,228,228,0.35)",
+      grid: "rgba(228,228,228,0.08)",
+      text: "rgba(228,228,228,0.55)",
+      pie: ["#2dd4bf", "#60a5fa", "#3b82f6", "#fb923c", "#f97316", "#fbbf24", "#f472b6"],
+    };
+
+    function buildHourly24(hourly) {
+      const map = new Map(hourly.map((h) => [h.h, h]));
+      return Array.from({ length: 24 }, (_, i) => {
+        const h = String(i).padStart(2, "0");
+        const row = map.get(h);
+        return {
+          h,
+          totalM: row ? row.totalM : 0,
+          count: row ? row.count : 0,
+        };
+      });
+    }
+
+    function heatColor(t) {
+      if (t <= 0) return "rgba(228, 228, 228, 0.06)";
+      const stops = [
+        { t: 0, r: 30, g: 41, b: 59 },
+        { t: 0.25, r: 30, g: 64, b: 175 },
+        { t: 0.5, r: 59, g: 130, b: 246 },
+        { t: 0.75, r: 251, g: 191, b: 36 },
+        { t: 1, r: 248, g: 113, b: 113 },
+      ];
+      let lo = stops[0];
+      let hi = stops[stops.length - 1];
+      for (let i = 0; i < stops.length - 1; i++) {
+        if (t >= stops[i].t && t <= stops[i + 1].t) {
+          lo = stops[i];
+          hi = stops[i + 1];
+          break;
+        }
+      }
+      const span = hi.t - lo.t || 1;
+      const f = (t - lo.t) / span;
+      const r = Math.round(lo.r + (hi.r - lo.r) * f);
+      const g = Math.round(lo.g + (hi.g - lo.g) * f);
+      const b = Math.round(lo.b + (hi.b - lo.b) * f);
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    function niceStep(rough) {
+      if (rough <= 0) return 10;
+      const pow = Math.pow(10, Math.floor(Math.log10(rough)));
+      const n = rough / pow;
+      if (n <= 1) return pow;
+      if (n <= 2) return 2 * pow;
+      if (n <= 5) return 5 * pow;
+      return 10 * pow;
+    }
+
+    function computeYAxis(maxVal) {
+      if (maxVal <= 0) return { axisMax: 10, ticks: [0, 5, 10] };
+      const axisMax = maxVal;
+      const step = niceStep(axisMax / 5);
+      const ticks = [0];
+      for (let v = step; v < axisMax; v += step) ticks.push(v);
+      ticks.push(+axisMax.toFixed(1));
+      return { axisMax, ticks };
+    }
+
+    function formatAxisTick(v) {
+      if (v === 0) return "0";
+      const n = Number.isInteger(v) ? String(v) : v.toFixed(1);
+      return `${n}M`;
+    }
+
+    function renderHourlyHeatmap(hourly) {
+      const hours = buildHourly24(hourly);
+      const dataMax = Math.max(...hours.map((h) => h.totalM), 0);
+      const colorMax = Math.max(dataMax, 1);
+      const { axisMax, ticks } = computeYAxis(dataMax);
+
+      const chart = document.createElement("div");
+      chart.className = "heatmap-chart";
+
+      const yAxis = document.createElement("div");
+      yAxis.className = "heatmap-y-axis";
+      ticks
+        .slice()
+        .reverse()
+        .forEach((tick) => {
+          const span = document.createElement("span");
+          span.textContent = formatAxisTick(tick);
+          yAxis.appendChild(span);
+        });
+      chart.appendChild(yAxis);
+
+      const main = document.createElement("div");
+      main.className = "heatmap-main";
+
+      const plot = document.createElement("div");
+      plot.className = "heatmap-plot";
+
+      const gridlines = document.createElement("div");
+      gridlines.className = "heatmap-gridlines";
+      ticks.forEach((tick) => {
+        const line = document.createElement("div");
+        line.className = "heatmap-gridline";
+        line.style.top = `${(1 - tick / axisMax) * 100}%`;
+        gridlines.appendChild(line);
+      });
+      plot.appendChild(gridlines);
+
+      const bars = document.createElement("div");
+      bars.className = "heatmap-bars";
+      hours.forEach((row) => {
+        const tColor = row.totalM / colorMax;
+        const heightPct = axisMax > 0 ? (row.totalM / axisMax) * 100 : 0;
+        const col = document.createElement("div");
+        col.className = "heatmap-col";
+
+        const bar = document.createElement("div");
+        bar.className = "heatmap-bar";
+        if (row.totalM > 0) {
+          bar.style.height = `${heightPct}%`;
+          bar.style.background = heatColor(tColor);
+        }
+        bar.title = `${row.h}:00 UTC · ${row.totalM.toFixed(1)}M tokens · ${row.count} events`;
+        col.appendChild(bar);
+        bars.appendChild(col);
+      });
+      plot.appendChild(bars);
+      main.appendChild(plot);
+
+      const xLabels = document.createElement("div");
+      xLabels.className = "heatmap-x-labels";
+      hours.forEach((row) => {
+        const label = document.createElement("span");
+        label.textContent = row.h;
+        xLabels.appendChild(label);
+      });
+      main.appendChild(xLabels);
+
+      chart.appendChild(main);
+
+      const legend = document.createElement("div");
+      legend.className = "heatmap-legend";
+      legend.innerHTML =
+        "<span>Low</span><div class=\"heatmap-legend-bar\"></div><span>High</span>";
+
+      const wrap = document.getElementById("hourlyHeatmap");
+      wrap.innerHTML = "";
+      wrap.appendChild(chart);
+      wrap.appendChild(legend);
+    }
+
+    function shortModel(name) {
+      return window.UsageReport.shortModel(name);
+    }
+
+    function render(report) {
+      document.getElementById("report").hidden = false;
+      document.title = `Usage report — ${report.filename}`;
+
+      document.getElementById("subtitle").textContent =
+        `${report.dateRange} · ${report.eventCount.toLocaleString()} events · UTC`;
+
+      const stats = document.getElementById("stats");
+      stats.innerHTML = `
+        <div class="stat"><div class="value">${report.stats.events}</div><div class="label">Events</div></div>
+        <div class="stat danger"><div class="value">${report.stats.totalIncl}</div><div class="label">Total (incl. cache)</div></div>
+        <div class="stat success"><div class="value">${report.stats.totalExcl}</div><div class="label">Tokens (excl. cache)</div></div>
+        <div class="stat info"><div class="value">${report.stats.input}</div><div class="label">Input tokens</div></div>
+        <div class="stat warning"><div class="value">${report.stats.output}</div><div class="label">Output tokens</div></div>
+      `;
+
+      const meta = report.meta;
+      if (meta.peakInputDay && meta.peakOutputDay) {
+        document.getElementById("dailyNote").textContent =
+          `Blue = input · amber = output. Peak input ${meta.peakInputDay.date} (${(meta.peakInputDay.input / 1e6).toFixed(1)}M); peak output ${meta.peakOutputDay.date} (${(meta.peakOutputDay.output / 1e6).toFixed(1)}M). Cache reads excluded.`;
+      }
+      if (meta.peakHour) {
+        document.getElementById("hourlyNote").textContent =
+          `Busiest hour: ${meta.peakHour.h}:00 UTC (${(meta.peakHour.total / 1e6).toFixed(1)}M tokens).`;
+      }
+
+      Chart.defaults.color = COLORS.text;
+      Chart.defaults.borderColor = COLORS.grid;
+      Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+
+      new Chart(document.getElementById("dailyIO"), {
+        type: "line",
+        data: {
+          labels: report.daily.map((d) => d.date),
+          datasets: [
+            {
+              label: "Input (M)",
+              data: report.daily.map((d) => d.inputM),
+              borderColor: COLORS.info,
+              backgroundColor: "rgba(96,165,250,0.18)",
+              fill: true,
+              tension: 0.25,
+              pointRadius: 0,
+            },
+            {
+              label: "Output (M)",
+              data: report.daily.map((d) => d.outputM),
+              borderColor: COLORS.warning,
+              backgroundColor: "rgba(251,191,36,0.18)",
+              fill: true,
+              tension: 0.25,
+              pointRadius: 0,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom" } },
+          scales: {
+            y: { beginAtZero: true, title: { display: true, text: "Tokens (M)" } },
+          },
+        },
+      });
+
+      new Chart(document.getElementById("dailyEvents"), {
+        type: "bar",
+        data: {
+          labels: report.daily.map((d) => d.date),
+          datasets: [{
+            label: "Events",
+            data: report.daily.map((d) => d.count),
+            backgroundColor: COLORS.info,
+            borderRadius: 2,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true } },
+        },
+      });
+
+      renderHourlyHeatmap(report.hourly);
+
+      const top8 = report.modelsByEvents.slice(0, 8);
+      new Chart(document.getElementById("modelEvents"), {
+        type: "bar",
+        data: {
+          labels: top8.map((m) => shortModel(m.model)),
+          datasets: [{
+            label: "Events",
+            data: top8.map((m) => m.count),
+            backgroundColor: COLORS.info,
+            borderRadius: 2,
+          }],
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true } },
+        },
+      });
+
+      new Chart(document.getElementById("modelTokens"), {
+        type: "doughnut",
+        data: {
+          labels: report.modelsByTokens.map((m) => m.label),
+          datasets: [{
+            data: report.modelsByTokens.map((m) => m.value),
+            backgroundColor: COLORS.pie,
+            borderWidth: 0,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "right", labels: { boxWidth: 10 } } },
+        },
+      });
+
+      new Chart(document.getElementById("billing"), {
+        type: "doughnut",
+        data: {
+          labels: report.kindSlices.map((k) => k.label),
+          datasets: [{
+            data: report.kindSlices.map((k) => k.value),
+            backgroundColor: COLORS.pie,
+            borderWidth: 0,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "right", labels: { boxWidth: 10 } } },
+        },
+      });
+
+      const c = report.composition;
+      const total =
+        c.cacheRead + c.input + c.output + c.cacheWrite || 1;
+      document.getElementById("compositionTrailing").textContent =
+        `How the ${c.totalLabel} tokens break down`;
+      document.getElementById("compLeft").textContent = `${c.cachePct}% cache read`;
+      document.getElementById("compRight").textContent = `${c.totalLabel} tokens`;
+
+      const bar = document.getElementById("compositionBar");
+      bar.innerHTML = "";
+      [
+        { value: c.cacheRead, color: "#737373" },
+        { value: c.input, color: COLORS.info },
+        { value: c.output, color: COLORS.warning },
+        { value: c.cacheWrite, color: COLORS.success },
+      ].forEach((s) => {
+        const el = document.createElement("span");
+        el.style.width = `${(s.value / total) * 100}%`;
+        el.style.background = s.color;
+        bar.appendChild(el);
+      });
+
+      document.getElementById("compGrid").innerHTML = `
+        <div><div class="k">Cache read</div><div class="v">${c.cacheReadLabel} (${c.cachePct}%)</div></div>
+        <div><div class="k">Input (blue)</div><div class="v">${c.inputLabel} (${c.inputPct}%)</div></div>
+        <div><div class="k">Output (amber)</div><div class="v">${c.outputLabel} (${c.outputPct}%)</div></div>
+        <div><div class="k">Cache write</div><div class="v">${c.cacheWriteLabel} (${c.cacheWritePct}%)</div></div>
+      `;
+
+      const modelBody = document.querySelector("#modelTable tbody");
+      report.modelsByEvents.forEach((m) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${m.model}</td>
+          <td class="r">${m.count.toLocaleString()}</td>
+          <td class="r">${m.pct}%</td>
+          <td class="r">${m.totalM.toFixed(1)}M</td>
+          <td class="r">${m.outputM.toFixed(2)}M</td>`;
+        modelBody.appendChild(tr);
+      });
+
+      const topBody = document.querySelector("#topTable tbody");
+      report.topEvents.forEach((e) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${e.date}</td>
+          <td>${e.model}</td>
+          <td class="r">${e.totalM.toFixed(1)}M</td>
+          <td class="r">${e.outputK.toFixed(1)}K</td>
+          <td>${e.note || "—"}</td>`;
+        topBody.appendChild(tr);
+      });
+
+      const peakTotal = meta.peakTotalDay
+        ? `<strong>${meta.peakTotalDay.date}</strong> (${(meta.peakTotalDay.total / 1e6).toFixed(1)}M tokens)`
+        : "—";
+      const peakEvents = meta.peakEventDay
+        ? `<strong>${meta.peakEventDay.date}</strong> (${meta.peakEventDay.count} events)`
+        : "—";
+
+      document.getElementById("takeaways").innerHTML = `
+        <h3>Takeaways</h3>
+        <p><strong>${meta.topModelName}</strong> leads with ${meta.topModelCount.toLocaleString()} events (~${meta.topModelTokenPct}% of tokens).</p>
+        <p>Cache reads are <strong>${meta.cachePct}%</strong> of token volume.</p>
+        <p>Heaviest day by tokens: ${peakTotal}. Busiest by events: ${peakEvents}.</p>
+        <p>Included plan events: <strong>${meta.included.toLocaleString()} / ${report.eventCount.toLocaleString()}</strong>${
+          meta.onDemand ? `; on-demand: ${meta.onDemand}` : ""
+        }${meta.cloudAgent ? `. Cloud Agent: ${meta.cloudAgent} events.` : "."}</p>
+      `;
+    }
+
+    try {
+      const raw = sessionStorage.getItem("usageReport");
+      if (!raw) {
+        window.location.replace("index.html");
+      } else {
+        render(JSON.parse(raw));
+      }
+    } catch (err) {
+      alert(err.message || "Could not load report.");
+      window.location.replace("index.html");
+    }
+  </script>
+</body>
+</html>
